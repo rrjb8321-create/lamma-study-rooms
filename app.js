@@ -26,6 +26,14 @@ const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // من غير O/0 وI/1 
 /* ---------- ٢) دوال مساعدة ---------- */
 const $ = id => document.getElementById(id);
 const n = x => Number(x).toLocaleString('ar-EG');                 // أرقام عربية
+/* الجمع الصح بالعربي: ١ سؤال، ٢ سؤالان، من ٣ لـ ١٠ أسئلة، ومن ١١ سؤالًا.
+   pl بترجّع الرقم مع الكلمة، وnoun بترجّع الكلمة لوحدها (لما الرقم معروض لوحده جنبها). */
+const pl = (x, one, two, few, many) => { x = Math.abs(Number(x) || 0); return `${n(x)} ${noun(x, one, two, few, many)}`; };
+const noun = (x, one, two, few, many) => { x = Math.abs(Number(x) || 0); return x === 1 ? one : x === 2 ? two : x <= 10 ? few : many; };
+const qCount = x => pl(x, 'سؤال', 'سؤالان', 'أسئلة', 'سؤالًا');   // عدّاد الأسئلة
+const lCount = x => pl(x, 'درس', 'درسان', 'دروس', 'درسًا');       // عدّاد الدروس
+const rCount = x => pl(x, 'مراجعة', 'مراجتان', 'مراجعات', 'مراجعة'); // عدّاد المراجعات
+const aCount = x => pl(x, 'إجابة صح', 'إجابتان صح', 'إجابات صح', 'إجابة صح'); // عدّاد الإجابات الصح
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const uid = () => Math.random().toString(36).slice(2, 9);
 const genCode = () => Array.from({ length: 5 }, () => CODE_CHARS[Math.floor(Math.random() * CODE_CHARS.length)]).join('');
@@ -307,7 +315,7 @@ function renderHome(app) {
 function viewRoom({ room, member }) {
   const bank = BankStore.read(), cov = bankCoverage(bank), gaps = roomGaps(bank, room);
   const bankGap = cov.gaps.length
-    ? `<div class="card gapcard"><div class="row between"><h3>لسه مفيش أسئلة ليها</h3><span class="chip stale">${n(cov.gaps.length)} درس</span></div>
+    ? `<div class="card gapcard"><div class="row between"><h3>لسه مفيش أسئلة ليها</h3><span class="chip stale">${lCount(cov.gaps.length)}</span></div>
         <p class="muted">دروس موجودة في البنك وصاحب البنك لسه ما دخّلش أسئلتها.</p>
         <div class="gaplist">${cov.gaps.map(g => `<span class="gp">${esc(g.subject.name)} · درس ${n(g.n)}</span>`).join('')}</div></div>` : '';
   const roomGap = `<div class="card gapcard"><div class="row between"><h3>لسه ما اتراجعش</h3>
@@ -322,7 +330,7 @@ function viewRoom({ room, member }) {
       <p class="muted">ابعته لصحابك. الغرفة بتسع ${n(RULES.MAX_MEMBERS)} أعضاء.</p></div>
     <div class="card"><div class="row between"><h3>الأعضاء</h3><span class="chip new">${n(room.members.length)} من ${n(RULES.MAX_MEMBERS)}</span></div>
       <div class="members">${room.members.map(m => { const s = scoreOf(room, m.id);
-        return `<div class="mrow">${avatar(m)}<span class="grow"><b>${esc(m.name)}</b>${m.id === room.hostId ? ' <small class="muted">· صاحب الغرفة</small>' : ''}</span><span class="muted">${s.done ? n(s.done) + ' مراجعة' : 'لسه'}</span></div>`; }).join('')}</div></div>
+        return `<div class="mrow">${avatar(m)}<span class="grow"><b>${esc(m.name)}</b>${m.id === room.hostId ? ' <small class="muted">· صاحب الغرفة</small>' : ''}</span><span class="muted">${s.done ? rCount(s.done) : 'لسه'}</span></div>`; }).join('')}</div></div>
     ${roomGap}${bankGap}
     <div class="note">النسخة دي بتجمع التبويبات على جهاز واحد (localStorage). الغرف الحقيقية بين أجهزة مختلفة محتاجة سيرفر، وده الخطوة الجاية.</div>`;
 }
@@ -340,7 +348,7 @@ function viewReviews({ room, member }) {
         : `<button class="btn primary sm" data-act="startReview" data-arg="${r.id}">${a ? 'كمّل' : 'ابدأ'}</button>`;
       return `<div class="card"><div class="row between"><div class="grow"><b style="font-size:18px">${esc(r.subjectName)} · درس ${n(r.n)}</b>
           <div class="muted">${meta(n(r.questions.length) + ' أسئلة', fmtTime(r.at), 'بواسطة ' + esc((memberOf(room, r.by) || { name: '؟' }).name))}</div></div>${state}</div>
-        <div class="row between" style="margin-top:10px"><span class="muted">خلّص ${n(done)} من ${n(room.members.length)}</span>${btn}</div></div>`;
+        <div class="row between" style="margin-top:10px"><span class="muted">خلّص ${n(done)} من ${n(room.members.length)} أعضاء</span>${btn}</div></div>`;
     }).join('') : '<div class="card empty">لسه مفيش مراجعات. اعمل واحدة واختار المادة والدرس والميعاد.</div>'}`;
 }
 
@@ -352,7 +360,7 @@ function viewResult({ room, member }) {
   const ranks = room.members.map(m => ({ m, s: scoreIn(room, r.id, m.id) })).filter(x => x.s.done).sort((x, y) => y.s.pts - x.s.pts);
   return `<button class="link" data-act="backReviews" style="margin-bottom:10px">رجوع للمراجعات</button>
     <div class="card rec"><span class="tag">${esc(r.subjectName)} · درس ${n(r.n)}</span><div class="name" style="font-size:36px">${n(s.pts)} نقطة</div>
-      <p class="muted">${n(s.correct)} صح من ${n(s.total)}</p></div>
+      <p class="muted">${aCount(s.correct)} من أصل ${qCount(s.total)}</p></div>
     <div class="card"><h3>إجاباتك</h3>${r.questions.map((q, i) => { const x = a.answers[q.id] || { choice: -1, correct: false, pts: 0 };
       return `<div class="rq ${x.correct ? 'ok' : 'bad'}"><div class="row between"><b>${n(i + 1)}. ${esc(q.q)}</b><span class="chip ${x.correct ? 'ok' : 'stale'}">${x.correct ? '+' + n(x.pts) : 'غلط'}</span></div>
         ${q.opts.map((o, k) => `<div class="ra ${k === q.ans ? 'right' : x.choice === k ? 'wrong' : ''}"><span class="lt2">${letters[k]}</span>${esc(o)}${k === q.ans ? ' <em>الصح</em>' : x.choice === k ? ' <em>إجابتك</em>' : ''}</div>`).join('')}
@@ -370,9 +378,9 @@ function viewBoard({ room, member }) {
       <span class="pos">${n(i + 1)}</span>${avatar(r.m, 40)}
       <div class="grow"><div class="row between"><b>${esc(r.m.name)}</b><span class="pts">${n(r.s.pts)}</span></div>
         <div class="bar" style="margin:6px 0 4px"><i style="width:${Math.round(r.s.pts / max * 100)}%"></i></div>
-        <div class="muted" style="font-size:13px">${meta(n(r.s.done) + ' مراجعة', n(r.s.correct) + ' إجابة صح')}</div></div></div>`).join('')}</div></div>
+        <div class="muted" style="font-size:13px">${meta(rCount(r.s.done), aCount(r.s.correct))}</div></div></div>`).join('')}</div></div>
     ${finished.length ? `<div class="section-t">نتيجة كل عضو في كل مراجعة</div>${finished.map(r => `<div class="card"><b>${esc(r.subjectName)} · درس ${n(r.n)}</b>
-      ${room.members.map(m => ({ m, s: scoreIn(room, r.id, m.id) })).filter(x => x.s.started).sort((x, y) => y.s.pts - x.s.pts).map(x => `<div class="see">${avatar(x.m, 28)}<span class="grow">${esc(x.m.name)}</span><span class="muted">${x.s.done ? n(x.s.correct) + ' من ' + n(x.s.total) : 'بيحل'}</span><span class="pts">${n(x.s.pts)}</span></div>`).join('')}</div>`).join('')}` : ''}`;
+      ${room.members.map(m => ({ m, s: scoreIn(room, r.id, m.id) })).filter(x => x.s.started).sort((x, y) => y.s.pts - x.s.pts).map(x => `<div class="see">${avatar(x.m, 28)}<span class="grow">${esc(x.m.name)}</span><span class="muted">${x.s.done ? aCount(x.s.correct) + ' من ' + qCount(x.s.total) : 'بيحل'}</span><span class="pts">${n(x.s.pts)}</span></div>`).join('')}</div>`).join('')}` : ''}`;
 }
 
 /* --- شاشة حل المراجعة (بدون ما نعرض الصح أثناء الحل؛ الإجابات بتظهر بعد الخلاص) --- */
@@ -409,13 +417,13 @@ function renderBank(app) {
       <button class="btn sm" style="background:rgba(255,255,255,.14);color:#fff" data-act="gotoRooms">رجوع للغرف</button></div></div>
     <div class="pull">
       <div class="card"><h3>تغطية البنك</h3>
-        <div class="stats"><div><b>${n(cov.subjects)}</b><span>مادة</span></div><div><b>${n(cov.lessons)}</b><span>درس</span></div><div><b>${n(cov.withQ)}</b><span>فيهم أسئلة</span></div><div><b>${n(cov.questions)}</b><span>سؤال</span></div></div>
+        <div class="stats"><div><b>${n(cov.subjects)}</b><span>${noun(cov.subjects, 'مادة', 'مادتان', 'مواد', 'مادة')}</span></div><div><b>${n(cov.lessons)}</b><span>${noun(cov.lessons, 'درس', 'درسان', 'دروس', 'درسًا')}</span></div><div><b>${n(cov.withQ)}</b><span>فيهم أسئلة</span></div><div><b>${n(cov.questions)}</b><span>${noun(cov.questions, 'سؤال', 'سؤالان', 'أسئلة', 'سؤالًا')}</span></div></div>
         <div class="bar"><i style="width:${cov.lessons ? Math.round(cov.withQ / cov.lessons * 100) : 0}%"></i></div>
         ${cov.gaps.length ? `<p class="muted">دروس لسه من غير أسئلة (${n(cov.gaps.length)}):</p><div class="gaplist">${cov.gaps.map(g => `<button class="gp" data-act="pickLesson" data-arg="${g.subject.id}|${g.n}">${esc(g.subject.name)} · درس ${n(g.n)}</button>`).join('')}</div>`
           : `<p class="muted">${cov.lessons ? 'كل الدروس فيها أسئلة.' : 'لسه مفيش دروس. اختار مادة وضيف درس برقمه.'}</p>`}</div>
       <div class="schips">${bank.subjects.map(s => `<button class="${s.id === b.sid ? 'on' : ''}" data-act="pickSubject" data-arg="${s.id}">${esc(s.name)}</button>`).join('')}<button class="add" data-act="addSubject">+ مادة</button></div>
       ${subj ? `<div class="card"><div class="row between"><h3>${esc(subj.name)}</h3><button class="btn ghost sm" data-act="addLesson">+ درس</button></div>
-        <div class="lnums">${subj.lessons.length ? subj.lessons.map(l => `<button class="ln ${l.n === b.n ? 'on' : ''} ${l.questions.length ? '' : 'empty'}" data-act="pickLesson" data-arg="${subj.id}|${l.n}"><b>${n(l.n)}</b><span>${l.questions.length ? n(l.questions.length) + ' سؤال' : 'فاضي'}</span></button>`).join('') : '<p class="muted">مفيش دروس في المادة دي لسه.</p>'}</div></div>${qCard}
+        <div class="lnums">${subj.lessons.length ? subj.lessons.map(l => `<button class="ln ${l.n === b.n ? 'on' : ''} ${l.questions.length ? '' : 'empty'}" data-act="pickLesson" data-arg="${subj.id}|${l.n}"><b>${n(l.n)}</b><span>${l.questions.length ? qCount(l.questions.length) : 'فاضي'}</span></button>`).join('') : '<p class="muted">مفيش دروس في المادة دي لسه.</p>'}</div></div>${qCard}
         <div class="card"><h3>استيراد وتصدير</h3><p class="muted">ضيف درس كامل من ملف CSV أو JSON (بيتضاف للمادة المختارة)، أو خد نسخة احتياطية من البنك كله.</p>
           <div class="row" style="flex-wrap:wrap;gap:8px;margin-top:10px">
             <label class="btn dark sm" style="cursor:pointer;width:auto">استيراد ملف<input type="file" accept=".csv,.json,.txt,text/csv,application/json" hidden onchange="ACTIONS.importFile(this)"></label>
@@ -432,7 +440,7 @@ function renderBank(app) {
 function bankLessonCard(subj, lesson) {
   const e = ui.bank.edit && lesson.questions.find(q => q.id === ui.bank.edit);
   const letters = ['أ', 'ب', 'ج', 'د'];
-  return `<div class="card"><div class="row between"><h3>درس ${n(lesson.n)} · ${n(lesson.questions.length)} سؤال</h3>
+  return `<div class="card"><div class="row between"><h3>درس ${n(lesson.n)} · ${qCount(lesson.questions.length)}</h3>
       ${lesson.questions.length ? '' : `<button class="btn danger sm" data-act="delLesson">امسح الدرس</button>`}</div>
     ${lesson.questions.map((q, i) => `<div class="bq"><div class="row between"><b>${n(i + 1)}. ${esc(q.q)}</b><span class="row" style="gap:4px"><button class="link" data-act="editQ" data-arg="${q.id}">تعديل</button><button class="link" data-act="delQ" data-arg="${q.id}">مسح</button></span></div>
       <div class="bopts">${q.opts.map((o, k) => `<span class="${k === q.ans ? 'right' : ''}">${letters[k]}) ${esc(o)}</span>`).join('')}</div></div>`).join('')}
@@ -473,7 +481,7 @@ function reviewSheet() {
 }
 function fillLessons() {
   const s = subjectOf(BankStore.read(), $('rs').value);
-  $('rl').innerHTML = s.lessons.map(l => `<option value="${l.n}" ${l.questions.length ? '' : 'disabled'}>درس ${n(l.n)} — ${l.questions.length ? n(Math.min(l.questions.length, RULES.MAX_Q_PER_REVIEW)) + ' أسئلة' : 'من غير أسئلة لسه'}</option>`).join('');
+  $('rl').innerHTML = s.lessons.map(l => `<option value="${l.n}" ${l.questions.length ? '' : 'disabled'}>درس ${n(l.n)} — ${l.questions.length ? qCount(Math.min(l.questions.length, RULES.MAX_Q_PER_REVIEW)) : 'من غير أسئلة لسه'}</option>`).join('');
   const first = [...$('rl').options].find(o => !o.disabled); if (first) $('rl').value = first.value;
 }
 
@@ -597,7 +605,7 @@ const ACTIONS = {
   confirmImport() {
     const p = pendingImport; let res;
     BankStore.mutate(b => { res = applyImport(b, p.items, ui.bank.sid); });
-    closeSheet(); render(); toast(`اتضاف ${n(res.added)} سؤال في ${n(res.lessons)} درس${res.dup ? ' (اتخطّى ' + n(res.dup) + ' مكرر)' : ''}`);
+    closeSheet(); render(); toast(`اتضاف ${qCount(res.added)} في ${lCount(res.lessons)}${res.dup ? ' (اتخطّى ' + n(res.dup) + ' مكرر)' : ''}`);
   },
   exportJSON() { download('bank-' + new Date().toISOString().slice(0, 10) + '.json', exportJSON(BankStore.read()), 'application/json'); },
   exportCSV() { const s = subjectOf(BankStore.read(), ui.bank.sid); download('bank-' + s.name + '.csv', exportCSV(s), 'text/csv'); }
@@ -608,7 +616,7 @@ function previewImport(text, name) {
   const lessons = new Set(items.map(i => (i.subjectName || '') + ':' + i.n)).size;
   const subj = subjectOf(BankStore.read(), ui.bank.sid);
   sheet(`<h2>معاينة الاستيراد</h2>
-    <p>هيتضاف <b>${n(items.length)}</b> سؤال في <b>${n(lessons)}</b> درس${items.some(i => i.subjectName) ? ' (المواد من الملف نفسه)' : ` لمادة <b>${esc(subj ? subj.name : '')}</b>`}.</p>
+    <p>هيتضاف <b>${qCount(items.length)}</b> في <b>${lCount(lessons)}</b>${items.some(i => i.subjectName) ? ' (المواد من الملف نفسه)' : ` لمادة <b>${esc(subj ? subj.name : '')}</b>`}.</p>
     ${errors.length ? `<div class="restart"><b>${n(errors.length)} سطر فيهم مشكلة وهيتخطّوا:</b>${errors.slice(0, 6).map(e => esc(e)).join('<br>')}${errors.length > 6 ? '<br>…' : ''}</div>` : ''}
     ${items.length ? '<button class="btn primary" data-act="confirmImport">أضف للبنك</button>' : '<p class="muted">مفيش حاجة سليمة تتضاف.</p>'}`);
 }
